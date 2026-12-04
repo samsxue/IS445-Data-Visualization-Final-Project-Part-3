@@ -1,0 +1,9 @@
+# Site-wide settings. Page-specific settings are at the top of index.md.
+theme: minima
+title: Online Retail Final Project
+description: IS445 Final Project Part 3
+
+# These match the GitHub account and repository supplied in this conversation.
+# Update them if the site is moved to a different account or repository.
+url: "https://samsxue.github.io"
+baseurl: "/IS445-Data-Visualization-Final-Project-Part-3"
