@@ -1,4 +1,4 @@
-# Site-wide settings. Page-specific settings are at the top of index.md.
+# GitHub Pages settings for the generated index.html dashboard.
 theme: minima
 title: Online Retail Final Project
 description: IS445 Final Project Part 3
@@ -7,3 +7,7 @@ description: IS445 Final Project Part 3
 # Update them if the site is moved to a different account or repository.
 url: "https://samsxue.github.io"
 baseurl: "/IS445-Data-Visualization-Final-Project-Part-3"
+
+# The old Markdown homepage would otherwise also generate index.html.
+exclude:
+  - index.md
