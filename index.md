@@ -9,7 +9,7 @@ title: Online Retail Dashboard
   iframe { display: block; width: 100%; height: 100dvh; min-height: 100vh; border: 0; }
 </style>
 <iframe
-  src="https://is445-data-visualization-final-project-part-3.streamlit.app/?embed=true"
+  src="https://is445-data-visualization-final-project-part-3.streamlit.app/?embed=true&amp;embed_options=show_toolbar"
   title="Online Retail interactive dashboard and project writeup"
   allow="fullscreen"
   allowfullscreen>
