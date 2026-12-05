@@ -279,6 +279,11 @@ if __name__ == "__main__":
     # Write a visible heading at the top of the page.
     st.title("Online Retail Dashboard")
 
+    st.markdown("made by Thea Kidewell and Sicheng Xue")
+
+    st.markdown("This dashboard shows sales data of the a gift centered store selling online to businesses around the world, arranged by countries")
+    st.markdown("The data is coming from https://archive.ics.uci.edu/dataset/352/online%2Bretail, by Daqin Chen, in University of California Irvine, license CC BY 04 license")
+
     # Streamlit can rerun the script when a user changes a Streamlit widget.
     # This decorator remembers the cleaned data instead of rereading Excel
     # on every rerun. Existing Plotly dropdowns work within each chart.
@@ -302,3 +307,24 @@ if __name__ == "__main__":
     # Each chart keeps its own controls; they do not filter each other yet.
     # This replaces write_html() / fig.show(): it displays a Streamlit app
     # rather than saving HTML files or opening separate chart windows.
+
+    # Streamlit displays content in the order these commands run, so this
+    # writeup appears below all three charts. The divider adds a horizontal line.
+    st.divider()
+
+    # st.markdown() displays formatted text. ## makes a section heading;
+    # blank lines separate paragraphs. Triple quotes hold multiple lines
+    # inside one Python string. Edit the text inside them to revise the writeup.
+    # This text comes from part_3_write_up.txt and is embedded here, so the
+    # deployed app does not need to open another file to display the writeup.
+    st.markdown("""
+## Project writeup
+
+The shop in this data is a small online store in the United Kingdom that sells gifts and homeware. The data covers every sale from 1 December 2010 to 9 December 2011. Each row is one item on one order, along with the price, the date, and the country the buyer lives in. Before making the charts, we took out returns, cancelled orders, and fees like postage. That left about 528,000 rows. The UK makes up about 85% of the shop's money. That is so much bigger than everywhere else that the bar chart and the line chart hide it at first. You can turn it back on with a button.
+
+Our main chart is a bar chart with one bar for each country. We chose bars because they make it easy to compare countries side by side. The colours show which part of the world each country is in. A menu lets you switch between money made, orders, customers, and the average size of an order. What we noticed is that the answer changes depending on what you pick. Without the UK, the Netherlands makes the most money, about £284,000. But it only had 93 orders. Germany had 443 and France had 382. The Dutch orders were simply much bigger, around £3,000 each on average.
+
+The second chart is a line chart of sales by month, with one line for each part of the world. We used lines because they show how things change over time. Europe is far above the other lines, so it is the easiest one to follow. It dips in April 2011 and then climbs to its highest point in October. The line drops at the very end, but that is only because the data stops on 9 December. Under the chart there is a slider, so you can zoom in on just a few months.
+
+The third chart is a grid of coloured squares. Each row is a country and each column is a month. A dark square means that country bought a lot that month, compared with its own best month. A light square means it was a quiet month. We used shades of one colour because the grid only shows more or less, not different kinds of things. Many countries are darkest in October or November 2011, so that seems to be when they buy the most. We can't tell the reason from this data. The last column is light because December is only partly covered.
+    """)
