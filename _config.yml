@@ -1,13 +1,10 @@
-# GitHub Pages settings for the generated index.html dashboard.
-theme: minima
+# GitHub Pages builds the Markdown homepage and embeds the live Streamlit app.
 title: Online Retail Final Project
 description: IS445 Final Project Part 3
-
-# These match the GitHub account and repository supplied in this conversation.
-# Update them if the site is moved to a different account or repository.
 url: "https://samsxue.github.io"
 baseurl: "/IS445-Data-Visualization-Final-Project-Part-3"
 
-# The old Markdown homepage would otherwise also generate index.html.
+# Keep the earlier standalone dashboard out of the published website.
 exclude:
-  - index.md
+  - retail_dashboard.html
+  - build_github_page.py
