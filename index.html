@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Online Retail interactive dashboard and project writeup for IS445.">
+  <title>Online Retail Dashboard</title>
+  <style>
+    html, body { height: 100%; margin: 0; }
+    body {
+      display: flex;
+      flex-direction: column;
+      font-family: Arial, Helvetica, sans-serif;
+      background: #fff;
+      color: #31333f;
+    }
+    iframe { flex: 1; min-height: 0; width: 100%; border: 0; }
+    footer { padding: 8px 12px; text-align: center; font-size: 13px; }
+    a { color: #175cd3; }
+    a:focus-visible { outline: 2px solid #175cd3; outline-offset: 3px; }
+  </style>
+</head>
+<body>
+  <!-- Display the live app here, so its charts and writeup stay in sync.
+       embed=true enables Streamlit's supported embedding mode.
+       The other options preserve the app's toolbar and page padding. -->
+  <iframe
+    title="Online Retail interactive dashboard and project writeup"
+    src="https://is445-data-visualization-final-project-part-3.streamlit.app/?embed=true&amp;embed_options=show_toolbar&amp;embed_options=show_padding"
+    allowfullscreen>
+  </iframe>
+  <footer>
+    <a href="https://is445-data-visualization-final-project-part-3.streamlit.app/" target="_blank" rel="noopener noreferrer">Open dashboard directly in a new tab</a>
+  </footer>
+</body>
+</html>
