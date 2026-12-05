@@ -1,0 +1,304 @@
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
+import streamlit as st
+
+FILE = "Online Retail.xlsx"
+
+REGION_COLORS = {
+    "Europe": "#257de0",
+    "Asia-Pacific": "#f47230",
+    "Middle East": "#00b894",
+    "Americas": "#f2a600",
+    "Africa & other": "#ee7fac",
+}
+UK_COLOR = "#0e3d7e"
+REGION_OF = {
+    **{c: "Europe" for c in [
+        "United Kingdom", "France", "Netherlands", "Germany", "Norway", "EIRE", "Switzerland", "Spain",
+        "Poland", "Portugal", "Italy", "Belgium", "Lithuania", "Iceland", "Channel Islands", "Denmark",
+        "Cyprus", "Sweden", "Austria", "Finland", "Greece", "Czech Republic", "European Community", "Malta"]},
+    **{c: "Asia-Pacific" for c in ["Australia", "Japan", "Hong Kong", "Singapore"]},
+    **{c: "Middle East" for c in ["Israel", "Bahrain", "Lebanon", "United Arab Emirates", "Saudi Arabia"]},
+    **{c: "Americas" for c in ["Canada", "Brazil", "USA"]},
+    **{c: "Africa & other" for c in ["RSA", "Unspecified"]},
+}
+METRICS = {
+    "Revenue": "revenue",
+    "Orders": "orders",
+    "Customers": "customers",
+    "Units sold": "units",
+    "Average order value": "avg_order",
+}
+AXIS_TITLES = {
+    "revenue": "Revenue (£)",
+    "orders": "Number of orders",
+    "customers": "Number of customers",
+    "units": "Units sold",
+    "avg_order": "Average order value (£)",
+}
+IS_MONEY = {"revenue": True, "avg_order": True, "orders": False, "customers": False, "units": False}
+FONT = "Arial, Helvetica, sans-serif"
+GRID = "#e6e6e6"
+
+
+def load_data(path):
+    df = pd.read_excel(path, dtype={"InvoiceNo": str, "StockCode": str})
+    df = df[~df["InvoiceNo"].str.startswith("C")]
+    df = df[(df["Quantity"] > 0) & (df["UnitPrice"] > 0)]
+    df = df[df["StockCode"].str.match(r"^\d{5}")].copy()
+    df["Revenue"] = df["Quantity"] * df["UnitPrice"]
+    df["Month"] = df["InvoiceDate"].dt.to_period("M")
+    df["Region"] = df["Country"].map(REGION_OF).fillna("Africa & other")
+    return df
+
+
+def summarise(d, by):
+    g = d.groupby(by).agg(
+        revenue=("Revenue", "sum"),
+        orders=("InvoiceNo", "nunique"),
+        customers=("CustomerID", "nunique"),
+        units=("Quantity", "sum"),
+    )
+    g["avg_order"] = g["revenue"] / g["orders"]
+    return g
+
+
+def pretty(value, key):
+    prefix = "£" if IS_MONEY[key] else ""
+    if key == "avg_order":
+        return f"{prefix}{value:,.2f}"
+    if value >= 1_000_000:
+        return f"{prefix}{value / 1_000_000:.2f}M"
+    if value >= 10_000:
+        return f"{prefix}{value / 1_000:.0f}K"
+    if value >= 1_000:
+        return f"{prefix}{value / 1_000:.1f}K"
+    return f"{prefix}{value:,.0f}"
+
+
+def full_value(value, key):
+    prefix = "£" if IS_MONEY[key] else ""
+    return f"{prefix}{value:,.2f}" if key == "avg_order" else f"{prefix}{value:,.0f}"
+
+
+def base_layout(title, subtitle, height, left, right):
+    return dict(
+        title=dict(text=f"<b>{title}</b><br><sup>{subtitle}</sup>", x=0.01, xanchor="left", y=0.97, yanchor="top",
+                   font=dict(size=26, family=FONT)),
+        font=dict(size=15, family=FONT, color="#191919"),
+        template="plotly_white",
+        height=height,
+        margin=dict(t=150, l=left, r=right, b=70, autoexpand=False),
+        hoverlabel=dict(font=dict(size=15, family=FONT)),
+        legend=dict(font=dict(size=15), title=dict(text="Region (click to hide or show)", font=dict(size=15))),
+    )
+
+
+def metric_menu(args_for, x, y):
+    buttons = [dict(label=label, method="update", args=args_for(key, label)) for label, key in METRICS.items()]
+    return dict(type="dropdown", buttons=buttons, x=x, y=y, xanchor="left", yanchor="bottom",
+                bgcolor="white", bordercolor="#999999", font=dict(size=15), showactive=True, pad=dict(l=0, t=0))
+
+
+def uk_menu(trace_index, x, y):
+    buttons = [
+        dict(label="Hide United Kingdom", method="restyle", args=[{"visible": ["legendonly"]}, [trace_index]]),
+        dict(label="Show United Kingdom", method="restyle", args=[{"visible": [True]}, [trace_index]]),
+    ]
+    return dict(type="buttons", direction="right", buttons=buttons, active=0, x=x, y=y, xanchor="left",
+                yanchor="bottom", bgcolor="white", bordercolor="#999999", font=dict(size=15))
+
+
+def central_plot(df):
+    stats = summarise(df, "Country")
+    stats["Region"] = [REGION_OF.get(c, "Africa & other") for c in stats.index]
+    groups = []
+    for region in REGION_COLORS:
+        part = stats[(stats["Region"] == region) & (stats.index != "United Kingdom")]
+        groups.append((region if region != "Europe" else "Europe (without UK)", region, part))
+    groups.append(("United Kingdom", "Europe", stats.loc[["United Kingdom"]]))
+    uk_index = len(groups) - 1
+
+    hover = ("<b>%{y}</b> · %{meta}<br>Revenue: £%{customdata[0]:,.0f}<br>Orders: %{customdata[1]:,.0f}"
+             "<br>Customers: %{customdata[2]:,.0f}<br>Units sold: %{customdata[3]:,.0f}"
+             "<br>Average order: £%{customdata[4]:,.2f}<extra></extra>")
+
+    def title_for(label):
+        return f"<b>{label} by country</b><br><sup>Each bar is one country, coloured by region. Use the menus above to change what is measured.</sup>"
+
+    fig = go.Figure()
+    for name, region, part in groups:
+        is_uk = name == "United Kingdom"
+        fig.add_trace(go.Bar(
+            name=name, y=list(part.index), x=part["revenue"].tolist(), orientation="h",
+            marker_color=UK_COLOR if is_uk else REGION_COLORS[region],
+            text=[pretty(v, "revenue") for v in part["revenue"]], textposition="outside", cliponaxis=False,
+            textfont=dict(size=13),
+            customdata=part[["revenue", "orders", "customers", "units", "avg_order"]].values.tolist(),
+            meta=region, hovertemplate=hover, visible="legendonly" if is_uk else True,
+        ))
+
+    def args_for(key, label):
+        data = {"x": [part[key].tolist() for _, _, part in groups],
+                "text": [[pretty(v, key) for v in part[key]] for _, _, part in groups]}
+        layout = {"title.text": title_for(label), "xaxis.title.text": AXIS_TITLES[key],
+                  "xaxis.tickprefix": "£" if IS_MONEY[key] else ""}
+        return [data, layout]
+
+    scale_buttons = [
+        dict(label="Linear scale", method="relayout", args=[{"xaxis.type": "linear"}]),
+        dict(label="Log scale", method="relayout", args=[{"xaxis.type": "log"}]),
+    ]
+    layout = base_layout("Revenue by country",
+                         "Each bar is one country, coloured by region. Use the menus above to change what is measured.",
+                         max(760, len(stats) * 24 + 260), 215, 250)
+    layout.update(
+        barmode="overlay", bargap=0.25,
+        xaxis=dict(title=dict(text=AXIS_TITLES["revenue"], font=dict(size=18)), tickprefix="£", tickformat=",.0f",
+                   tickfont=dict(size=14), gridcolor=GRID, zeroline=False),
+        yaxis=dict(title=dict(text="Country", font=dict(size=18)), categoryorder="total ascending",
+                   tickfont=dict(size=14), automargin=False),
+        updatemenus=[
+            metric_menu(args_for, 0.0, 1.0),
+            uk_menu(uk_index, 0.26, 1.0),
+            dict(type="buttons", direction="right", buttons=scale_buttons, active=0, x=0.70, y=1.0, xanchor="left",
+                 yanchor="bottom", bgcolor="white", bordercolor="#999999", font=dict(size=15)),
+        ],
+    )
+    fig.update_layout(**layout)
+    return fig
+
+
+def trend_plot(df):
+    months = pd.period_range(df["Month"].min(), df["Month"].max(), freq="M")
+    x = months.to_timestamp()
+    non_uk = df[df["Country"] != "United Kingdom"]
+    series = []
+    for region in REGION_COLORS:
+        part = non_uk[non_uk["Region"] == region]
+        if not part.empty:
+            series.append((region if region != "Europe" else "Europe (without UK)", REGION_COLORS[region], "solid",
+                           summarise(part, "Month").reindex(months)))
+    series.append(("United Kingdom", UK_COLOR, "dash",
+                   summarise(df[df["Country"] == "United Kingdom"], "Month").reindex(months)))
+    uk_index = len(series) - 1
+
+    def values(table, key):
+        col = table[key]
+        if key != "avg_order":
+            col = col.fillna(0)
+        return [None if pd.isna(v) else float(v) for v in col]
+
+    def title_for(label):
+        return (f"<b>{label} by month</b><br><sup>One line per region. Drag the slider under the chart to zoom in on "
+                "a time period. December 2011 is a partial month (the data stops on 9 December).</sup>")
+
+    fig = go.Figure()
+    for name, color, dash, table in series:
+        is_uk = name == "United Kingdom"
+        fig.add_trace(go.Scatter(
+            name=name, x=list(x), y=values(table, "revenue"), mode="lines+markers",
+            line=dict(color=color, width=3, dash=dash), marker=dict(size=9, color=color, line=dict(color="white", width=2)),
+            hovertemplate="%{y:,.0f}", visible="legendonly" if is_uk else True,
+        ))
+
+    def args_for(key, label):
+        data = {"y": [values(table, key) for _, _, _, table in series]}
+        layout = {"title.text": title_for(label), "yaxis.title.text": AXIS_TITLES[key],
+                  "yaxis.tickprefix": "£" if IS_MONEY[key] else ""}
+        return [data, layout]
+
+    layout = base_layout("Revenue by month", "", 900, 120, 250)
+    layout["margin"]["b"] = 210
+    layout["title"]["text"] = title_for("Revenue")
+    layout.update(
+        hovermode="x unified",
+        xaxis=dict(title=dict(text="Month", font=dict(size=18)), tickformat="%b %Y", dtick="M1", tickangle=-45,
+                   tickfont=dict(size=14), gridcolor=GRID, rangeslider=dict(visible=True, thickness=0.09)),
+        yaxis=dict(title=dict(text=AXIS_TITLES["revenue"], font=dict(size=18)), tickprefix="£", tickformat=",.0f",
+                   tickfont=dict(size=14), gridcolor=GRID, rangemode="tozero"),
+        updatemenus=[metric_menu(args_for, 0.0, 1.0), uk_menu(uk_index, 0.30, 1.0)],
+    )
+    fig.update_layout(**layout)
+    return fig
+
+
+def heatmap_plot(df):
+    months = pd.period_range(df["Month"].min(), df["Month"].max(), freq="M")
+    labels = [m.strftime("%b %Y") for m in months]
+    top = summarise(df, "Country").sort_values("revenue", ascending=False).head(15).index
+    monthly = summarise(df[df["Country"].isin(top)], ["Country", "Month"])
+
+    def grids(key):
+        raw = monthly[key].unstack().reindex(index=top, columns=months)
+        shaded = raw.div(raw.max(axis=1), axis=0).fillna(0)
+        text = [[("No sales" if pd.isna(v) else f"{full_value(v, key)} {AXIS_TITLES[key].split(' (')[0].lower()}")
+                 for v in row] for row in raw.values]
+        return shaded.values.tolist(), text
+
+    def title_for(label):
+        return (f"<b>When each country buys: {label.lower()}</b><br><sup>Each row is compared with that country's own "
+                "best month: dark = close to its best month, light = a quiet month. Hover for the real numbers.</sup>")
+
+    z, text = grids("revenue")
+    fig = go.Figure(go.Heatmap(
+        z=z, x=labels, y=list(top), text=text, hovertemplate="<b>%{y}</b> · %{x}<br>%{text}<extra></extra>",
+        colorscale="Blues", zmin=0, zmax=1, xgap=3, ygap=3,
+        colorbar=dict(tickvals=[0, 0.5, 1], ticktext=["Quiet", "Medium", "Best month"], tickfont=dict(size=14),
+                      thickness=18, len=0.8),
+    ))
+
+    def args_for(key, label):
+        z_new, text_new = grids(key)
+        return [{"z": [z_new], "text": [text_new]}, {"title.text": title_for(label)}]
+
+    layout = base_layout("When each country buys", "", 800, 190, 150)
+    layout["margin"]["b"] = 130
+    layout["title"]["text"] = title_for("Revenue")
+    layout["legend"] = None
+    layout.update(
+        xaxis=dict(title=dict(text="Month", font=dict(size=18)), tickangle=-45, tickfont=dict(size=14), showgrid=False),
+        yaxis=dict(title=dict(text="Country (top 15 by revenue)", font=dict(size=18)), autorange="reversed",
+                   tickfont=dict(size=14), showgrid=False, automargin=False),
+        updatemenus=[metric_menu(args_for, 0.0, 1.0)],
+    )
+    fig.update_layout(**layout)
+    return fig
+
+
+if __name__ == "__main__":
+    # This block runs when Streamlit executes this file.
+    # In a terminal, run: python -m streamlit run "final 3.1 code.py"
+
+    # Set the browser-tab title and give the charts a wide page.
+    st.set_page_config(page_title="Online Retail", layout="wide")
+
+    # Write a visible heading at the top of the page.
+    st.title("Online Retail Dashboard")
+
+    # Streamlit can rerun the script when a user changes a Streamlit widget.
+    # This decorator remembers the cleaned data instead of rereading Excel
+    # on every rerun. Existing Plotly dropdowns work within each chart.
+    @st.cache_data
+    def get_data():
+        # __file__ is this Python file's location; .parent is its folder.
+        # Keep Online Retail.xlsx in the same folder as this script.
+        return load_data(Path(__file__).parent / FILE)
+
+    # Call the cached function and keep its dataframe in the variable data.
+    data = get_data()
+
+    # Each existing plotting function RETURNS a Plotly figure.
+    # st.plotly_chart DISPLAYS that figure inside this Streamlit page.
+    # theme=None preserves the colors and styling defined in our figures.
+    # The three calls put the charts one below another on the same page.
+    st.plotly_chart(central_plot(data), theme=None)
+    st.plotly_chart(trend_plot(data), theme=None)
+    st.plotly_chart(heatmap_plot(data), theme=None)
+
+    # Each chart keeps its own controls; they do not filter each other yet.
+    # This replaces write_html() / fig.show(): it displays a Streamlit app
+    # rather than saving HTML files or opening separate chart windows.
