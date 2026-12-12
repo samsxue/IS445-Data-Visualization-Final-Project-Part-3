@@ -5,6 +5,9 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+# Our own file, convert_prices.py, in the same folder as this one.
+from convert_prices import make_price_csv
+
 FILE = "Online Retail.xlsx"
 
 REGION_COLORS = {
@@ -295,6 +298,11 @@ if __name__ == "__main__":
 
     # Call the cached function and keep its dataframe in the variable data.
     data = get_data()
+
+    # Make open_prices_usd.csv: grocery prices from many countries, in US dollars.
+    # The first run downloads the original data and converts it. After that the
+    # CSV already exists, so this line does nothing. No chart uses the CSV yet.
+    make_price_csv()
 
     # Each existing plotting function RETURNS a Plotly figure.
     # st.plotly_chart DISPLAYS that figure inside this Streamlit page.
