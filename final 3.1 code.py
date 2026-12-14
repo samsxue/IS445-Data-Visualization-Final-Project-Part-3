@@ -1,7 +1,6 @@
 from pathlib import Path
 from urllib.request import urlretrieve
 
-import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import plotly.express as px
@@ -71,24 +70,6 @@ def summarise(d, by):
     return g
 
 
-def pretty(value, key):
-    prefix = "£" if IS_MONEY[key] else ""
-    if key == "avg_order":
-        return f"{prefix}{value:,.2f}"
-    if value >= 1_000_000:
-        return f"{prefix}{value / 1_000_000:.2f}M"
-    if value >= 10_000:
-        return f"{prefix}{value / 1_000:.0f}K"
-    if value >= 1_000:
-        return f"{prefix}{value / 1_000:.1f}K"
-    return f"{prefix}{value:,.0f}"
-
-
-def full_value(value, key):
-    prefix = "£" if IS_MONEY[key] else ""
-    return f"{prefix}{value:,.2f}" if key == "avg_order" else f"{prefix}{value:,.0f}"
-
-
 def base_layout(title, subtitle, height, left, right):
     return dict(
         title=dict(text=f"<b>{title}</b><br><sup>{subtitle}</sup>", x=0.01, xanchor="left", y=0.97, yanchor="top",
@@ -115,66 +96,6 @@ def uk_menu(trace_index, x, y):
     ]
     return dict(type="buttons", direction="right", buttons=buttons, active=0, x=x, y=y, xanchor="left",
                 yanchor="bottom", bgcolor="white", bordercolor="#999999", font=dict(size=15))
-
-
-def central_plot(df):
-    stats = summarise(df, "Country")
-    stats["Region"] = [REGION_OF.get(c, "Africa & other") for c in stats.index]
-    groups = []
-    for region in REGION_COLORS:
-        part = stats[(stats["Region"] == region) & (stats.index != "United Kingdom")]
-        groups.append((region if region != "Europe" else "Europe (without UK)", region, part))
-    groups.append(("United Kingdom", "Europe", stats.loc[["United Kingdom"]]))
-    uk_index = len(groups) - 1
-
-    hover = ("<b>%{y}</b> · %{meta}<br>Revenue: £%{customdata[0]:,.0f}<br>Orders: %{customdata[1]:,.0f}"
-             "<br>Customers: %{customdata[2]:,.0f}<br>Units sold: %{customdata[3]:,.0f}"
-             "<br>Average order: £%{customdata[4]:,.2f}<extra></extra>")
-
-    def title_for(label):
-        return f"<b>{label} by country</b><br><sup>Each bar is one country, coloured by region. Use the menus above to change what is measured.</sup>"
-
-    fig = go.Figure()
-    for name, region, part in groups:
-        is_uk = name == "United Kingdom"
-        fig.add_trace(go.Bar(
-            name=name, y=list(part.index), x=part["revenue"].tolist(), orientation="h",
-            marker_color=UK_COLOR if is_uk else REGION_COLORS[region],
-            text=[pretty(v, "revenue") for v in part["revenue"]], textposition="outside", cliponaxis=False,
-            textfont=dict(size=13),
-            customdata=part[["revenue", "orders", "customers", "units", "avg_order"]].values.tolist(),
-            meta=region, hovertemplate=hover, visible="legendonly" if is_uk else True,
-        ))
-
-    def args_for(key, label):
-        data = {"x": [part[key].tolist() for _, _, part in groups],
-                "text": [[pretty(v, key) for v in part[key]] for _, _, part in groups]}
-        layout = {"title.text": title_for(label), "xaxis.title.text": AXIS_TITLES[key],
-                  "xaxis.tickprefix": "£" if IS_MONEY[key] else ""}
-        return [data, layout]
-
-    scale_buttons = [
-        dict(label="Linear scale", method="relayout", args=[{"xaxis.type": "linear"}]),
-        dict(label="Log scale", method="relayout", args=[{"xaxis.type": "log"}]),
-    ]
-    layout = base_layout("Revenue by country",
-                         "Each bar is one country, coloured by region. Use the menus above to change what is measured.",
-                         max(760, len(stats) * 24 + 260), 215, 250)
-    layout.update(
-        barmode="overlay", bargap=0.25,
-        xaxis=dict(title=dict(text=AXIS_TITLES["revenue"], font=dict(size=18)), tickprefix="£", tickformat=",.0f",
-                   tickfont=dict(size=14), gridcolor=GRID, zeroline=False),
-        yaxis=dict(title=dict(text="Country", font=dict(size=18)), categoryorder="total ascending",
-                   tickfont=dict(size=14), automargin=False),
-        updatemenus=[
-            metric_menu(args_for, 0.0, 1.0),
-            uk_menu(uk_index, 0.26, 1.0),
-            dict(type="buttons", direction="right", buttons=scale_buttons, active=0, x=0.70, y=1.0, xanchor="left",
-                 yanchor="bottom", bgcolor="white", bordercolor="#999999", font=dict(size=15)),
-        ],
-    )
-    fig.update_layout(**layout)
-    return fig
 
 
 def trend_plot(df):
@@ -231,49 +152,6 @@ def trend_plot(df):
     return fig
 
 
-def heatmap_plot(df):
-    months = pd.period_range(df["Month"].min(), df["Month"].max(), freq="M")
-    labels = [m.strftime("%b %Y") for m in months]
-    top = summarise(df, "Country").sort_values("revenue", ascending=False).head(15).index
-    monthly = summarise(df[df["Country"].isin(top)], ["Country", "Month"])
-
-    def grids(key):
-        raw = monthly[key].unstack().reindex(index=top, columns=months)
-        shaded = raw.div(raw.max(axis=1), axis=0).fillna(0)
-        text = [[("No sales" if pd.isna(v) else f"{full_value(v, key)} {AXIS_TITLES[key].split(' (')[0].lower()}")
-                 for v in row] for row in raw.values]
-        return shaded.values.tolist(), text
-
-    def title_for(label):
-        return (f"<b>When each country buys: {label.lower()}</b><br><sup>Each row is compared with that country's own "
-                "best month: dark = close to its best month, light = a quiet month. Hover for the real numbers.</sup>")
-
-    z, text = grids("revenue")
-    fig = go.Figure(go.Heatmap(
-        z=z, x=labels, y=list(top), text=text, hovertemplate="<b>%{y}</b> · %{x}<br>%{text}<extra></extra>",
-        colorscale="Blues", zmin=0, zmax=1, xgap=3, ygap=3,
-        colorbar=dict(tickvals=[0, 0.5, 1], ticktext=["Quiet", "Medium", "Best month"], tickfont=dict(size=14),
-                      thickness=18, len=0.8),
-    ))
-
-    def args_for(key, label):
-        z_new, text_new = grids(key)
-        return [{"z": [z_new], "text": [text_new]}, {"title.text": title_for(label)}]
-
-    layout = base_layout("When each country buys", "", 800, 190, 150)
-    layout["margin"]["b"] = 130
-    layout["title"]["text"] = title_for("Revenue")
-    layout["legend"] = None
-    layout.update(
-        xaxis=dict(title=dict(text="Month", font=dict(size=18)), tickangle=-45, tickfont=dict(size=14), showgrid=False),
-        yaxis=dict(title=dict(text="Country (top 15 by revenue)", font=dict(size=18)), autorange="reversed",
-                   tickfont=dict(size=14), showgrid=False, automargin=False),
-        updatemenus=[metric_menu(args_for, 0.0, 1.0)],
-    )
-    fig.update_layout(**layout)
-    return fig
-
-
 URL = "https://huggingface.co/datasets/openfoodfacts/open-prices/resolve/main/prices.parquet"
 PRICES_FILE = Path(__file__).with_name("prices.parquet")
 COLUMNS = [
@@ -281,7 +159,6 @@ COLUMNS = [
     "currency", "date", "duplicate_of", "location_osm_brand", "location_osm_name",
     "location_osm_address_country_code", "product_nutriscore_grade",
 ]
-
 
 
 @st.cache_data(show_spinner="Loading prices (the first run downloads about 79 MB)...")
@@ -340,10 +217,7 @@ if __name__ == "__main__":
     # Each existing plotting function RETURNS a Plotly figure.
     # st.plotly_chart DISPLAYS that figure inside this Streamlit page.
     # theme=None preserves the colors and styling defined in our figures.
-    # The three calls put the charts one below another on the same page.
-    st.plotly_chart(central_plot(data), theme=None)
     st.plotly_chart(trend_plot(data), theme=None)
-    st.plotly_chart(heatmap_plot(data), theme=None)
 
     st.divider()
 
@@ -371,60 +245,22 @@ if __name__ == "__main__":
         st.info("No records match. Try loosening a filter.")
         st.stop()
 
-    a, b, c = st.columns(3)
-    a.metric("Records", f"{len(view):,}")
-    b.metric("Median price", f"{view['price'].median():.2f} {currency}")
-    c.metric("Store chains", f"{view['store'].nunique():,}")
-
-    left, right = st.columns(2)
-
-    with left:
-        st.subheader("How prices are spread")
-        trimmed = view[view["price"] <= view["price"].quantile(0.98)]
-        st.plotly_chart(px.histogram(trimmed, x="price", nbins=40,
-                                     labels={"price": f"Price ({currency})"}))
-        st.caption("The top 2% of prices are hidden here so the shape is readable.")
-
-        st.subheader("Busiest store chains")
-        top = (view.groupby("store")["price"].agg(median="median", records="size")
-               .nlargest(10, "records").reset_index())
-        fig = px.bar(top, x="median", y="store", orientation="h", hover_data=["records"],
-                     labels={"median": f"Median price ({currency})", "store": ""})
-        fig.update_yaxes(autorange="reversed")
-        st.plotly_chart(fig)
-
-    with right:
-        st.subheader("Price by Nutri-Score")
-        graded = view[view["product_nutriscore_grade"].isin(list("abcde"))]
-        if graded.empty:
-            st.write("No Nutri-Score data for this selection.")
-        else:
-            nutri = (graded.groupby("product_nutriscore_grade")["price"]
-                     .agg(median="median", records="size").reset_index())
-            st.plotly_chart(px.bar(nutri, x="product_nutriscore_grade", y="median",
-                                   hover_data=["records"],
-                                   labels={"product_nutriscore_grade": "Nutri-Score",
-                                           "median": f"Median price ({currency})"}))
-
-        st.subheader("Price by month")
-        monthly = (view.dropna(subset=["date"])
-                   .groupby(view["date"].dt.strftime("%Y-%m"))["price"]
-                   .agg(median="median", records="size").tail(24).reset_index())
-        fig = px.line(monthly, x="date", y="median", markers=True, hover_data=["records"],
-                      labels={"date": "Month", "median": f"Median price ({currency})"})
-        fig.update_xaxes(type="category")
-        st.plotly_chart(fig)
-        st.caption("The mix of products changes month to month, so this isn't inflation.")
-
-    st.subheader("Most recent matching records")
-    st.dataframe(view.sort_values("date", ascending=False).head(100), hide_index=True)
+    st.subheader("Price by month")
+    monthly = (view.dropna(subset=["date"])
+               .groupby(view["date"].dt.strftime("%Y-%m"))["price"]
+               .agg(median="median", records="size").tail(24).reset_index())
+    fig = px.line(monthly, x="date", y="median", markers=True, hover_data=["records"],
+                  labels={"date": "Month", "median": f"Median price ({currency})"})
+    fig.update_xaxes(type="category")
+    st.plotly_chart(fig)
+    st.caption("The mix of products changes month to month, so this isn't inflation.")
 
     # Each chart keeps its own controls; they do not filter each other yet.
     # This replaces write_html() / fig.show(): it displays a Streamlit app
     # rather than saving HTML files or opening separate chart windows.
 
     # Streamlit displays content in the order these commands run, so this
-    # writeup appears below all three charts. The divider adds a horizontal line.
+    # writeup appears below both charts. The divider adds a horizontal line.
     st.divider()
 
     # st.markdown() displays formatted text. ## makes a section heading;
