@@ -1,8 +1,10 @@
 from pathlib import Path
+from urllib.request import urlretrieve
 
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
+import plotly.express as px
 import streamlit as st
 
 # Our own file, convert_prices.py, in the same folder as this one.
@@ -272,6 +274,37 @@ def heatmap_plot(df):
     return fig
 
 
+URL = "https://huggingface.co/datasets/openfoodfacts/open-prices/resolve/main/prices.parquet"
+PRICES_FILE = Path(__file__).with_name("prices.parquet")
+COLUMNS = [
+    "product_name", "product_product_name", "category_tag", "price", "price_per",
+    "currency", "date", "duplicate_of", "location_osm_brand", "location_osm_name",
+    "location_osm_address_country_code", "product_nutriscore_grade",
+]
+
+
+
+@st.cache_data(show_spinner="Loading prices (the first run downloads about 79 MB)...")
+def load():
+    if not PRICES_FILE.exists():
+        part = PRICES_FILE.with_suffix(".part")
+        urlretrieve(URL, part)
+        part.rename(PRICES_FILE)
+    df = pd.read_parquet(PRICES_FILE, columns=COLUMNS)
+    df = df[df["duplicate_of"].isna() & df["currency"].notna()].copy()
+    df["price"] = df["price"].astype(float)
+    df = df[df["price"] > 0]
+    df["product"] = (df["product_product_name"].replace("", None)
+                     .fillna(df["product_name"])
+                     .fillna(df["category_tag"]).fillna("(unnamed)"))
+    df["store"] = df["location_osm_brand"].replace("", None).fillna(df["location_osm_name"])
+    df["country"] = df["location_osm_address_country_code"]
+    df["date"] = pd.to_datetime(df["date"])
+    df["basis"] = (df["price_per"] == "KILOGRAM").map({True: "Per kilogram", False: "Per item or pack"})
+    return df[["product", "store", "country", "currency", "price", "date", "basis",
+               "product_nutriscore_grade"]]
+
+
 if __name__ == "__main__":
     # This block runs when Streamlit executes this file.
     # In a terminal, run: python -m streamlit run "final 3.1 code.py"
@@ -311,6 +344,80 @@ if __name__ == "__main__":
     st.plotly_chart(central_plot(data), theme=None)
     st.plotly_chart(trend_plot(data), theme=None)
     st.plotly_chart(heatmap_plot(data), theme=None)
+
+    st.divider()
+
+    df = load()
+
+    st.title("Open Prices explorer")
+    st.caption("Data: Open Food Facts, Open Prices (ODbL). Crowdsourced, so coverage is uneven.")
+
+    with st.sidebar:
+        st.header("Filters")
+        currency = st.selectbox("Currency", df["currency"].value_counts().index)
+        basis = st.radio("Priced", ["Per item or pack", "Per kilogram"])
+        view = df[(df["currency"] == currency) & (df["basis"] == basis)]
+        countries = st.multiselect("Countries", sorted(view["country"].dropna().unique()))
+        if countries:
+            view = view[view["country"].isin(countries)]
+        search = st.text_input("Product name contains")
+        if search:
+            view = view[view["product"].str.contains(search, case=False, regex=False)]
+        stores = st.multiselect("Stores", view["store"].value_counts().index)
+        if stores:
+            view = view[view["store"].isin(stores)]
+
+    if view.empty:
+        st.info("No records match. Try loosening a filter.")
+        st.stop()
+
+    a, b, c = st.columns(3)
+    a.metric("Records", f"{len(view):,}")
+    b.metric("Median price", f"{view['price'].median():.2f} {currency}")
+    c.metric("Store chains", f"{view['store'].nunique():,}")
+
+    left, right = st.columns(2)
+
+    with left:
+        st.subheader("How prices are spread")
+        trimmed = view[view["price"] <= view["price"].quantile(0.98)]
+        st.plotly_chart(px.histogram(trimmed, x="price", nbins=40,
+                                     labels={"price": f"Price ({currency})"}))
+        st.caption("The top 2% of prices are hidden here so the shape is readable.")
+
+        st.subheader("Busiest store chains")
+        top = (view.groupby("store")["price"].agg(median="median", records="size")
+               .nlargest(10, "records").reset_index())
+        fig = px.bar(top, x="median", y="store", orientation="h", hover_data=["records"],
+                     labels={"median": f"Median price ({currency})", "store": ""})
+        fig.update_yaxes(autorange="reversed")
+        st.plotly_chart(fig)
+
+    with right:
+        st.subheader("Price by Nutri-Score")
+        graded = view[view["product_nutriscore_grade"].isin(list("abcde"))]
+        if graded.empty:
+            st.write("No Nutri-Score data for this selection.")
+        else:
+            nutri = (graded.groupby("product_nutriscore_grade")["price"]
+                     .agg(median="median", records="size").reset_index())
+            st.plotly_chart(px.bar(nutri, x="product_nutriscore_grade", y="median",
+                                   hover_data=["records"],
+                                   labels={"product_nutriscore_grade": "Nutri-Score",
+                                           "median": f"Median price ({currency})"}))
+
+        st.subheader("Price by month")
+        monthly = (view.dropna(subset=["date"])
+                   .groupby(view["date"].dt.strftime("%Y-%m"))["price"]
+                   .agg(median="median", records="size").tail(24).reset_index())
+        fig = px.line(monthly, x="date", y="median", markers=True, hover_data=["records"],
+                      labels={"date": "Month", "median": f"Median price ({currency})"})
+        fig.update_xaxes(type="category")
+        st.plotly_chart(fig)
+        st.caption("The mix of products changes month to month, so this isn't inflation.")
+
+    st.subheader("Most recent matching records")
+    st.dataframe(view.sort_values("date", ascending=False).head(100), hide_index=True)
 
     # Each chart keeps its own controls; they do not filter each other yet.
     # This replaces write_html() / fig.show(): it displays a Streamlit app
