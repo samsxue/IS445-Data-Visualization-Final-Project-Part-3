@@ -10,6 +10,8 @@ import streamlit as st
 from convert_prices import make_price_csv
 
 FILE = "Online Retail.xlsx"
+RETAIL_II_URL = "https://archive.ics.uci.edu/ml/machine-learning-databases/00502/online_retail_II.xlsx"
+RETAIL_II_FILE = Path(__file__).with_name("online_retail_II.xlsx")
 
 REGION_COLORS = {
     "Europe": "#257de0",
@@ -50,6 +52,11 @@ GRID = "#e6e6e6"
 
 def load_data(path):
     df = pd.read_excel(path, dtype={"InvoiceNo": str, "StockCode": str})
+    return clean_retail_data(df)
+
+
+def clean_retail_data(df):
+    # Apply the same cleaning and derived columns to both retail datasets.
     df = df[~df["InvoiceNo"].str.startswith("C")]
     df = df[(df["Quantity"] > 0) & (df["UnitPrice"] > 0)]
     df = df[df["StockCode"].str.match(r"^\d{5}")].copy()
@@ -57,6 +64,27 @@ def load_data(path):
     df["Month"] = df["InvoiceDate"].dt.to_period("M")
     df["Region"] = df["Country"].map(REGION_OF).fillna("Africa & other")
     return df
+
+
+@st.cache_data(show_spinner="Loading Online Retail II (downloads the Excel file if needed)...")
+def load_retail_ii():
+    if not RETAIL_II_FILE.exists():
+        part = RETAIL_II_FILE.with_suffix(".part")
+        urlretrieve(RETAIL_II_URL, part)
+        part.replace(RETAIL_II_FILE)
+
+    # Read both years explicitly, ignoring any additional worksheets.
+    sheets = pd.read_excel(
+        RETAIL_II_FILE,
+        sheet_name=["Year 2009-2010", "Year 2010-2011"],
+        dtype={"Invoice": str, "StockCode": str},
+    )
+    df = pd.concat(sheets.values(), ignore_index=True).rename(columns={
+        "Invoice": "InvoiceNo",
+        "Price": "UnitPrice",
+        "Customer ID": "CustomerID",
+    })
+    return clean_retail_data(df)
 
 
 def summarise(d, by):
@@ -217,7 +245,18 @@ if __name__ == "__main__":
     # Each existing plotting function RETURNS a Plotly figure.
     # st.plotly_chart DISPLAYS that figure inside this Streamlit page.
     # theme=None preserves the colors and styling defined in our figures.
-    st.plotly_chart(trend_plot(data), theme=None)
+    st.subheader("Online Retail: December 2010–December 2011")
+    st.plotly_chart(trend_plot(data), theme=None, key="retail_monthly")
+
+    st.divider()
+
+    st.subheader("Online Retail II: December 2009–December 2011")
+    st.caption("Data: [Online Retail II, UCI Machine Learning Repository]"
+               "(https://archive.ics.uci.edu/dataset/502/online+retail+ii), "
+               "Daqing Chen (CC BY 4.0). Includes both yearly worksheets.")
+    longer_data = load_retail_ii()
+    # Reuse the same chart, regional colors, metric menu, and date slider.
+    st.plotly_chart(trend_plot(longer_data), theme=None, key="retail_ii_monthly")
 
     st.divider()
 
@@ -260,7 +299,7 @@ if __name__ == "__main__":
     # rather than saving HTML files or opening separate chart windows.
 
     # Streamlit displays content in the order these commands run, so this
-    # writeup appears below both charts. The divider adds a horizontal line.
+    # writeup appears below all three charts. The divider adds a horizontal line.
     st.divider()
 
     # st.markdown() displays formatted text. ## makes a section heading;
