@@ -246,6 +246,11 @@ if __name__ == "__main__":
     # st.plotly_chart DISPLAYS that figure inside this Streamlit page.
     # theme=None preserves the colors and styling defined in our figures.
     st.subheader("Online Retail: December 2010–December 2011")
+    st.markdown("""
+Our project focuses on a small shop in the UK. Most of its customers are other businesses, like gift shops that buy in bulk. Every order is recorded with the product, the price, the date, and the country. We wanted to know one simple thing. When does this shop make its money, and who is it coming from?
+
+The first chart is where we started. It shows revenue by month for December 2010 to December 2011, and each line is a part of the world. The first thing we noticed is that the UK is huge. It makes about 85% of the shop's money, so we hid it at first. Otherwise every other line would look flat. Once the UK is hidden, a second story shows up. Europe is the biggest line left, and it dips in April 2011, then climbs to its highest point in October. This seems to indicate holiday shopping. Stores need their gifts in stock before December, so they order in autumn. The drop at the very end is not real. The data stops on 9 December. You can also change the dropdown to orders, customers, or average order value, and the story shifts. Some regions make a lot of money from only a few big orders.
+    """)
     st.plotly_chart(trend_plot(data), theme=None, key="retail_monthly")
 
     st.divider()
@@ -254,6 +259,9 @@ if __name__ == "__main__":
     st.caption("Data: [Online Retail II, UCI Machine Learning Repository]"
                "(https://archive.ics.uci.edu/dataset/502/online+retail+ii), "
                "Daqing Chen (CC BY 4.0). Includes both yearly worksheets.")
+    st.markdown("""
+But one year could be a fluke. So the second chart adds another year, going back to December 2009. If the same autumn climb shows up both years, then it's a pattern and not luck. The chart works the same way, so you can compare the two years yourself.
+    """)
     longer_data = load_retail_ii()
     # Reuse the same chart, regional colors, metric menu, and date slider.
     st.plotly_chart(trend_plot(longer_data), theme=None, key="retail_ii_monthly")
@@ -264,6 +272,9 @@ if __name__ == "__main__":
 
     st.title("Open Prices explorer")
     st.caption("Data: Open Food Facts, Open Prices (ODbL). Crowdsourced, so coverage is uneven.")
+    st.markdown("""
+Now here is the twist. This shop's data is clean. One company recorded every order, so we can mostly trust the lines. Most data about the real world isn't like that. The last section uses Open Prices, where volunteers around the world photograph price tags and upload them. Some countries have thousands of prices and some have almost none. Use the filters on the side to look at a product or a country. The chart shows the median price each month, but be careful. It is not inflation, because the products people scan change every month. So the retail charts show us a pattern we can trust, while this chart shows how fast a pattern can fall apart when the data is messy. Before we believe a chart, we have to ask where the data came from.
+    """)
 
     with st.sidebar:
         st.header("Filters")
@@ -298,23 +309,3 @@ if __name__ == "__main__":
     # This replaces write_html() / fig.show(): it displays a Streamlit app
     # rather than saving HTML files or opening separate chart windows.
 
-    # Streamlit displays content in the order these commands run, so this
-    # writeup appears below all three charts. The divider adds a horizontal line.
-    st.divider()
-
-    # st.markdown() displays formatted text. ## makes a section heading;
-    # blank lines separate paragraphs. Triple quotes hold multiple lines
-    # inside one Python string. Edit the text inside them to revise the writeup.
-    # This text comes from part_3_write_up.txt and is embedded here, so the
-    # deployed app does not need to open another file to display the writeup.
-    st.markdown("""
-## Project writeup
-
-The shop in this data is a small online store in the United Kingdom that sells gifts and homeware. The data covers every sale from 1 December 2010 to 9 December 2011. Each row is one item on one order, along with the price, the date, and the country the buyer lives in. Before making the charts, we took out returns, cancelled orders, and fees like postage. That left about 528,000 rows. The UK makes up about 85% of the shop's money. That is so much bigger than everywhere else that the bar chart and the line chart hide it at first. You can turn it back on with a button.
-
-Our main chart is a bar chart with one bar for each country. We chose bars because they make it easy to compare countries side by side. The colours show which part of the world each country is in. A menu lets you switch between money made, orders, customers, and the average size of an order. What we noticed is that the answer changes depending on what you pick. Without the UK, the Netherlands makes the most money, about £284,000. But it only had 93 orders. Germany had 443 and France had 382. The Dutch orders were simply much bigger, around £3,000 each on average.
-
-The second chart is a line chart of sales by month, with one line for each part of the world. We used lines because they show how things change over time. Europe is far above the other lines, so it is the easiest one to follow. It dips in April 2011 and then climbs to its highest point in October. The line drops at the very end, but that is only because the data stops on 9 December. Under the chart there is a slider, so you can zoom in on just a few months.
-
-The third chart is a grid of coloured squares. Each row is a country and each column is a month. A dark square means that country bought a lot that month, compared with its own best month. A light square means it was a quiet month. We used shades of one colour because the grid only shows more or less, not different kinds of things. Many countries are darkest in October or November 2011, so that seems to be when they buy the most. We can't tell the reason from this data. The last column is light because December is only partly covered.
-    """)
